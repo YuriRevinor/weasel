@@ -181,6 +181,17 @@ class WeaselTSF : public ITfTextInputProcessorEx,
 
   BOOL _InitLanguageBar();
   void _UninitLanguageBar();
+
+  /* async results (cloud pinyin): the server broadcasts when new candidates
+     are ready; a hidden window on this thread receives it */
+  void _InitAsyncWindow();
+  void _UninitAsyncWindow();
+  static LRESULT CALLBACK _AsyncWndProc(HWND hwnd,
+                                        UINT msg,
+                                        WPARAM wParam,
+                                        LPARAM lParam);
+  void _OnAsyncRefresh();
+  HWND _hAsyncWnd = NULL;
   void _UpdateLanguageBar(weasel::Status stat);
   void _ShowLanguageBar(BOOL show);
   void _EnableLanguageBar(BOOL enable);

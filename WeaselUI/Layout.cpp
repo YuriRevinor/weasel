@@ -40,6 +40,9 @@ Layout::Layout(const UIStyle& style,
     _style.shadow_radius = (int)(_style.shadow_radius * scale);
     _style.shadow_offset_x = (int)(_style.shadow_offset_x * scale);
     _style.shadow_offset_y = (int)(_style.shadow_offset_y * scale);
+    _style.mark_bar_width = (int)(_style.mark_bar_width * scale);
+    _style.mark_bar_height = (int)(_style.mark_bar_height * scale);
+    _style.mark_bar_offset = (int)(_style.mark_bar_offset * scale);
   }
   real_margin_x = ((abs(_style.margin_x) > _style.hilite_padding_x)
                        ? abs(_style.margin_x)

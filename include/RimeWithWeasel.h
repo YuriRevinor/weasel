@@ -1,11 +1,16 @@
-#pragma once
+﻿#pragma once
 #include <WeaselIPC.h>
 #include <WeaselUI.h>
 #include <map>
 #include <string>
 #include <mutex>
+#include <memory>
 
 #include <rime_api.h>
+
+namespace weasel {
+class AsyncHttp;
+}
 
 struct CaseInsensitiveCompare {
   bool operator()(const std::string& str1, const std::string& str2) const {
@@ -68,6 +73,8 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
                          const std::string& opt,
                          bool val);
   virtual void UpdateColorTheme(BOOL darkMode);
+  virtual void SetAsyncNotifier(std::function<void()> notify);
+  virtual void OnAsyncHttpDone();
 
   void OnUpdateUI(std::function<void()> const& cb);
 
@@ -90,6 +97,7 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   void _UpdateShowNotifications(RimeConfig* config, bool initialize = false);
 
   void _UpdateInlinePreeditStatus(WeaselSessionId ipc_id);
+  void _CheckAsyncHttpRequest(WeaselSessionId ipc_id);
 
   RimeSessionId to_session_id(WeaselSessionId ipc_id) {
     return m_session_status_map[ipc_id].session_id;
@@ -126,4 +134,6 @@ class RimeWithWeaselHandler : public weasel::RequestHandler {
   bool m_global_ascii_mode;
   int m_show_notifications_time;
   DWORD m_pid;
+  std::function<void()> m_async_notify;
+  std::shared_ptr<weasel::AsyncHttp> m_async_http;  // created on first use
 };

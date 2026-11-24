@@ -39,6 +39,18 @@ enum WEASEL_IPC_COMMAND {
 // on the server message thread instead of a pipe worker thread.
 #define WM_WEASEL_SERVICE_NOTIFY (WEASEL_IPC_LAST_COMMAND + 200)
 
+// Posted by the async HTTP worker (cloud pinyin) when a response is ready;
+// handled on the server message thread.
+#define WM_WEASEL_ASYNC_HTTP_DONE (WEASEL_IPC_LAST_COMMAND + 201)
+
+// Broadcast by the server (wParam = ipc session id) after an async result
+// has been applied to the Rime context, so the focused TSF client fetches
+// the refreshed candidates without waiting for the next key.
+inline UINT WeaselAsyncRefreshMessage() {
+  static const UINT msg = ::RegisterWindowMessageW(L"WeaselAsyncRefresh_1.0");
+  return msg;
+}
+
 namespace weasel {
 struct PipeMessage {
   WEASEL_IPC_COMMAND Msg;
@@ -85,6 +97,10 @@ struct RequestHandler {
   virtual void EndMaintenance() {}
   virtual void SetOption(DWORD session_id, const std::string& opt, bool val) {}
   virtual void UpdateColorTheme(BOOL darkMode) {}
+  // async HTTP for Lua scripts: `notify` wakes the server message thread,
+  // which then calls OnAsyncHttpDone() with the API lock held.
+  virtual void SetAsyncNotifier(std::function<void()> notify) {}
+  virtual void OnAsyncHttpDone() {}
 };
 
 // 處理server端回應之物件

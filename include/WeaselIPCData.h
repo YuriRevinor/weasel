@@ -268,6 +268,10 @@ struct UIStyle {
   int shadow_offset_x;
   int shadow_offset_y;
   bool vertical_auto_reverse;
+  // highlight mark bar (mark_text empty), 0 for auto
+  int mark_bar_width;
+  int mark_bar_height;
+  int mark_bar_offset;
   // color scheme
   int text_color;
   int candidate_text_color;
@@ -342,6 +346,9 @@ struct UIStyle {
         shadow_offset_x(0),
         shadow_offset_y(0),
         vertical_auto_reverse(false),
+        mark_bar_width(0),
+        mark_bar_height(0),
+        mark_bar_offset(0),
         text_color(0),
         candidate_text_color(0),
         candidate_back_color(0),
@@ -405,6 +412,9 @@ struct UIStyle {
         shadow_offset_x != st.shadow_offset_x ||
         shadow_offset_y != st.shadow_offset_y ||
         vertical_auto_reverse != st.vertical_auto_reverse ||
+        mark_bar_width != st.mark_bar_width ||
+        mark_bar_height != st.mark_bar_height ||
+        mark_bar_offset != st.mark_bar_offset ||
         baseline != st.baseline || linespacing != st.linespacing ||
         text_color != st.text_color ||
         candidate_text_color != st.candidate_text_color ||
@@ -507,6 +517,10 @@ void serialize(Archive& ar, weasel::UIStyle& s, const unsigned int version) {
   ar & s.client_caps;
   ar & s.baseline;
   ar & s.linespacing;
+  // appended last so older clients still read the fields before it
+  ar & s.mark_bar_width;
+  ar & s.mark_bar_height;
+  ar & s.mark_bar_offset;
 }
 
 template <typename Archive>

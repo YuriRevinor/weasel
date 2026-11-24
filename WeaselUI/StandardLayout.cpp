@@ -500,21 +500,32 @@ int StandardLayout::_CalcMarkMetrics(bool vertical_text_layout) {
   mark_height = sg.cy;
   if (_style.mark_text.empty()) {
     if (vertical_text_layout) {
-      mark_height = mark_width / 7;
-      if (_style.linespacing && _style.baseline)
-        mark_height =
-            (int)((float)mark_height / ((float)_style.linespacing / 100.0f));
-      mark_height = MAX(mark_height, 6);
+      if (_style.mark_bar_width > 0) {
+        mark_height = _style.mark_bar_width;
+      } else {
+        mark_height = mark_width / 7;
+        if (_style.linespacing && _style.baseline)
+          mark_height =
+              (int)((float)mark_height / ((float)_style.linespacing / 100.0f));
+        mark_height = MAX(mark_height, 6);
+      }
     } else {
-      mark_width = mark_height / 7;
-      if (_style.linespacing && _style.baseline)
-        mark_width =
-            (int)((float)mark_width / ((float)_style.linespacing / 100.0f));
-      mark_width = MAX(mark_width, 6);
+      if (_style.mark_bar_width > 0) {
+        mark_width = _style.mark_bar_width;
+      } else {
+        mark_width = mark_height / 7;
+        if (_style.linespacing && _style.baseline)
+          mark_width =
+              (int)((float)mark_width / ((float)_style.linespacing / 100.0f));
+        mark_width = MAX(mark_width, 6);
+      }
     }
   }
+  // space reserved before the label of the highlighted candidate; for the bar
+  // it includes mark_offset (gap between highlight edge and bar)
   mark_gap = (_style.mark_text.empty())
-                 ? (vertical_text_layout ? mark_height : mark_width)
+                 ? (vertical_text_layout ? mark_height : mark_width) +
+                       _style.mark_bar_offset
                  : (vertical_text_layout ? mark_height : mark_width) +
                        _style.hilite_spacing;
   return mark_gap;

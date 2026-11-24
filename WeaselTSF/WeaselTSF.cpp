@@ -107,6 +107,7 @@ STDMETHODIMP WeaselTSF::Deactivate() {
   _UninitPreservedKey();
 
   _UninitLanguageBar();
+  _UninitAsyncWindow();
 
   _UninitCompartment();
 
@@ -163,12 +164,67 @@ STDMETHODIMP WeaselTSF::ActivateEx(ITfThreadMgr* pThreadMgr,
     goto ExitError;
 
   _EnsureServerConnected();
+  _InitAsyncWindow();
 
   return S_OK;
 
 ExitError:
   Deactivate();
   return E_FAIL;
+}
+
+static const wchar_t kAsyncWndClass[] = L"WeaselTSFAsyncWindow";
+
+void WeaselTSF::_InitAsyncWindow() {
+  if (_hAsyncWnd)
+    return;
+  WNDCLASSEXW wc = {sizeof(wc)};
+  if (!GetClassInfoExW(g_hInst, kAsyncWndClass, &wc)) {
+    wc.lpfnWndProc = &WeaselTSF::_AsyncWndProc;
+    wc.hInstance = g_hInst;
+    wc.lpszClassName = kAsyncWndClass;
+    RegisterClassExW(&wc);
+  }
+  // a hidden top-level window (message-only windows don't get broadcasts)
+  _hAsyncWnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                               kAsyncWndClass, L"", WS_POPUP, 0, 0, 0, 0, NULL,
+                               NULL, g_hInst, NULL);
+  if (_hAsyncWnd)
+    SetWindowLongPtrW(_hAsyncWnd, GWLP_USERDATA, (LONG_PTR)this);
+}
+
+void WeaselTSF::_UninitAsyncWindow() {
+  if (_hAsyncWnd) {
+    SetWindowLongPtrW(_hAsyncWnd, GWLP_USERDATA, 0);
+    DestroyWindow(_hAsyncWnd);
+    _hAsyncWnd = NULL;
+  }
+}
+
+LRESULT CALLBACK WeaselTSF::_AsyncWndProc(HWND hwnd,
+                                          UINT msg,
+                                          WPARAM wParam,
+                                          LPARAM lParam) {
+  if (msg == WeaselAsyncRefreshMessage()) {
+    auto self =
+        reinterpret_cast<WeaselTSF*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (self)
+      self->_OnAsyncRefresh();
+    return 0;
+  }
+  return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+void WeaselTSF::_OnAsyncRefresh() {
+  // only the thread that has keyboard focus and is composing
+  if (!_status.composing || !_pEditSessionContext || ::GetFocus() == NULL)
+    return;
+  if (!_EnsureServerConnected())
+    return;
+  // a no-op request: Rime has already refreshed the candidates (which resets
+  // the highlight to the first one); this just brings back the new context
+  m_client.HighlightCandidateOnCurrentPage(0);
+  _UpdateComposition(_pEditSessionContext);
 }
 
 STDMETHODIMP WeaselTSF::OnSetThreadFocus() {

@@ -11,6 +11,7 @@
 #include <vector>
 #include <regex>
 #include <rime_api.h>
+#include "AsyncHttp.h"
 
 #define TRANSPARENT_COLOR 0x00000000
 
@@ -152,6 +153,7 @@ void RimeWithWeaselHandler::Finalize() {
   m_active_session = 0;
   m_disabled = true;
   m_session_status_map.clear();
+  m_async_http.reset();  // stops the HTTP worker before Rime goes away
   LOG(INFO) << "Finalizing la rime.";
   rime_api->finalize();
 }
@@ -522,10 +524,70 @@ bool RimeWithWeaselHandler::_IsDeployerRunning() {
   return deployer_detected;
 }
 
+// --- async HTTP for Lua scripts (cloud pinyin) ---
+// A Lua translator sets the context property kHttpRequestProp to an https URL
+// (or "POST <url>\n<hex body>", see AsyncHttp.h).
+// The URL is fetched on a worker thread; when it returns, the reply is stored
+// in kHttpResponseProp as "<url>\n<body>" (empty body on failure); the Lua
+// script watches that property and refreshes the candidates itself, then the
+// focused client is told to fetch them (WeaselAsyncRefreshMessage).
+static const char kHttpRequestProp[] = "weasel_http/request";
+static const char kHttpResponseProp[] = "weasel_http/response";
+
+void RimeWithWeaselHandler::SetAsyncNotifier(std::function<void()> notify) {
+  m_async_notify = notify;
+}
+
+void RimeWithWeaselHandler::_CheckAsyncHttpRequest(WeaselSessionId ipc_id) {
+  if (!m_async_notify || m_disabled || ipc_id == 0 ||
+      !RIME_API_AVAILABLE(rime_api, get_property))
+    return;
+  auto it = m_session_status_map.find(ipc_id);
+  if (it == m_session_status_map.end() || !it->second.session_id)
+    return;
+  RimeSessionId session_id = it->second.session_id;
+  char url[2048] = {0};
+  if (!rime_api->get_property(session_id, kHttpRequestProp, url,
+                              sizeof(url)) ||
+      !url[0])
+    return;
+  rime_api->set_property(session_id, kHttpRequestProp, "");
+  if (!m_async_http)
+    m_async_http = std::make_shared<AsyncHttp>(m_async_notify);
+  m_async_http->Request(ipc_id, url);
+}
+
+void RimeWithWeaselHandler::OnAsyncHttpDone() {
+  if (!m_async_http || m_disabled)
+    return;
+  bool refresh_active = false;
+  for (auto& result : m_async_http->TakeResults()) {
+    auto it = m_session_status_map.find(result.ipc_id);
+    if (it == m_session_status_map.end())
+      continue;
+    RimeSessionId session_id = it->second.session_id;
+    if (!session_id || !rime_api->find_session(session_id))
+      continue;
+    std::string value = result.url + "\n" + result.body;
+    rime_api->set_property(session_id, kHttpResponseProp, value.c_str());
+    if (result.ipc_id == m_active_session)
+      refresh_active = true;
+  }
+  if (!refresh_active)
+    return;  // other sessions pick the reply up on their next key
+  RimeSessionId session_id = to_session_id(m_active_session);
+  const char* input = rime_api->get_input(session_id);
+  if (input && *input)
+    ::PostMessageW(HWND_BROADCAST, WeaselAsyncRefreshMessage(),
+                   (WPARAM)m_active_session, 0);
+}
+
 void RimeWithWeaselHandler::_UpdateUI(WeaselSessionId ipc_id) {
   // if m_ui nullptr, _UpdateUI meaningless
   if (!m_ui)
     return;
+
+  _CheckAsyncHttpRequest(ipc_id);
 
   Status& weasel_status = m_ui->status();
   Context weasel_context;
@@ -1284,6 +1346,13 @@ void LoadWeaselUIStyle(RimeConfig* config,
                  0, _abs);
   _RimeGetIntStr(config, "style/layout/shadow_offset_x", style.shadow_offset_x);
   _RimeGetIntStr(config, "style/layout/shadow_offset_y", style.shadow_offset_y);
+  // highlight mark bar geometry (when mark_text is empty), 0 for auto
+  _RimeGetIntStr(config, "style/layout/mark_width", style.mark_bar_width, 0, 0,
+                 _abs);
+  _RimeGetIntStr(config, "style/layout/mark_height", style.mark_bar_height, 0,
+                 0, _abs);
+  _RimeGetIntStr(config, "style/layout/mark_offset", style.mark_bar_offset, 0,
+                 0, _abs);
   // round_corner as alias of hilited_corner_radius
   _RimeGetIntStr(config, "style/layout/hilited_corner_radius",
                  style.round_corner, "style/layout/round_corner", 0, _abs);

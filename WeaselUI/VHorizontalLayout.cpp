@@ -212,27 +212,7 @@ void VHorizontalLayout::DoLayoutWithWrap() {
   int height = offsetY, width = offsetX + real_margin_x;
   int h = offsetY + real_margin_y;
 
-  if ((_style.hilited_mark_color & 0xff000000) && candidates_count) {
-    CSize sg;
-    if (_style.mark_text.empty())
-      _pD2D->GetTextSize(L"|", 1, _pD2D->pTextFormat, &sg);
-    else
-      _pD2D->GetTextSize(_style.mark_text, _style.mark_text.length(),
-                         _pD2D->pTextFormat, &sg);
-
-    mark_width = sg.cx;
-    mark_height = sg.cy;
-    if (_style.mark_text.empty()) {
-      mark_height = mark_width / 7;
-      if (_style.linespacing && _style.baseline)
-        mark_height =
-            (int)((float)mark_height / ((float)_style.linespacing / 100.0f));
-      mark_height = MAX(mark_height, 6);
-    }
-    mark_gap = (_style.mark_text.empty()) ? mark_height
-                                          : mark_height + _style.hilite_spacing;
-  }
-  int base_offset = ((_style.hilited_mark_color & 0xff000000)) ? mark_gap : 0;
+  int base_offset = _CalcMarkMetrics(true);
 
   // calc page indicator
   int pgh = _pageEnabled

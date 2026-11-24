@@ -180,6 +180,36 @@ int ServerImpl::Stop() {
 
 static std::mutex g_api_mutex;
 
+static const UINT_PTR kAsyncHttpRetryTimer = 0x5745;  // 'WE'
+
+LRESULT ServerImpl::OnAsyncHttpDone(UINT uMsg,
+                                    WPARAM wParam,
+                                    LPARAM lParam,
+                                    BOOL& bHandled) {
+  // Never block the message thread on the API lock: the pipe thread may be
+  // holding it while waiting on this thread (e.g. UI window messages).
+  std::unique_lock<std::mutex> lock(g_api_mutex, std::try_to_lock);
+  if (!lock.owns_lock()) {
+    SetTimer(kAsyncHttpRetryTimer, 10);
+    return 0;
+  }
+  if (m_pRequestHandler)
+    m_pRequestHandler->OnAsyncHttpDone();
+  return 0;
+}
+
+LRESULT ServerImpl::OnTimer(UINT uMsg,
+                            WPARAM wParam,
+                            LPARAM lParam,
+                            BOOL& bHandled) {
+  if (wParam != kAsyncHttpRetryTimer) {
+    bHandled = FALSE;
+    return 0;
+  }
+  KillTimer(kAsyncHttpRetryTimer);
+  return OnAsyncHttpDone(WM_WEASEL_ASYNC_HTTP_DONE, 0, 0, bHandled);
+}
+
 int ServerImpl::Run() {
   // This workaround causes a VC internal error:
   // void PipeServer::Listen(ServerHandler handler);
@@ -191,6 +221,12 @@ int ServerImpl::Run() {
     std::lock_guard guard(g_api_mutex);
     HandlePipeMessage(msg, resp);
   };
+  if (m_pRequestHandler) {
+    HWND hwnd = m_hWnd;
+    m_pRequestHandler->SetAsyncNotifier([hwnd]() {
+      ::PostMessage(hwnd, WM_WEASEL_ASYNC_HTTP_DONE, 0, 0);
+    });
+  }
   pipeThread = std::make_unique<boost::thread>(
       [this, &listener]() { channel->Listen(listener); });
 

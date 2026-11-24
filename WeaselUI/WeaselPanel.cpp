@@ -723,22 +723,32 @@ bool WeaselPanel::_DrawCandidates() {
                       rc.Width() - DPI_SCALE(m_style.round_corner) * 2);
       width = MIN(width, static_cast<int>(rc.Width() * 0.618));
       height = MIN(height, static_cast<int>(rc.Height() * 0.618));
+      // explicit bar length (style/layout/mark_height)
+      const int bar_len = DPI_SCALE(m_style.mark_bar_height);
+      if (bar_len > 0) {
+        width = MIN(bar_len, rc.Width());
+        height = MIN(bar_len, rc.Height());
+      }
       if (m_bar_scale != 1.0f) {
         width = static_cast<int>(width * m_bar_scale);
         height = static_cast<int>(height * m_bar_scale);
       }
+      // gap between highlight edge and bar (style/layout/mark_offset)
+      const int bar_offset = DPI_SCALE(m_style.mark_bar_offset);
 
       CRect mkrc;
-      int mark_radius;
+      float mark_radius;
       if (m_style.layout_type == UIStyle::LAYOUT_VERTICAL_TEXT ||
           m_style.layout_type == UIStyle::LAYOUT_VERTICAL_TEXT_FULLSCREEN) {
         int x = rc.left + (rc.Width() - width) / 2;
-        mkrc = CRect(x, rc.top, x + width, rc.top + m_layout->mark_height);
-        mark_radius = mkrc.Height() / 2;
+        int y = rc.top + bar_offset;
+        mkrc = CRect(x, y, x + width, y + m_layout->mark_height);
+        mark_radius = mkrc.Height() / 2.0f;
       } else {
+        int x = rc.left + bar_offset;
         int y = rc.top + (rc.Height() - height) / 2;
-        mkrc = CRect(rc.left, y, rc.left + m_layout->mark_width, y + height);
-        mark_radius = mkrc.Width() / 2;
+        mkrc = CRect(x, y, x + m_layout->mark_width, y + height);
+        mark_radius = mkrc.Width() / 2.0f;
       }
       IsToRoundStruct roundInfo;
       _HighlightRect(mkrc, mark_radius, 0, m_style.hilited_mark_color, 0, 0,
