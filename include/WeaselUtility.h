@@ -275,6 +275,66 @@ inline void LoadWeaselLogLevelFromRegistry() {
     SetWeaselLogLevel(0);
 }
 
+// Processes listed here (exe file names, case-insensitive, separated by
+// ';', ',' or whitespace) get no Weasel at all: the TSF text service stays
+// inert in them, so no key ever reaches Rime. Written by the server from
+// `app_options/<exe>/bypass_ime: true` in weasel.yaml on every deploy.
+constexpr const LPCWSTR kWeaselBypassAppsValue = L"BypassApps";
+
+inline std::wstring ReadWeaselBypassApps() {
+  constexpr const LPCWSTR key = L"Software\\Rime\\Weasel";
+  DWORD size = 0;
+  if (RegGetValue(HKEY_CURRENT_USER, key, kWeaselBypassAppsValue, RRF_RT_REG_SZ,
+                  nullptr, nullptr, &size) != ERROR_SUCCESS ||
+      size < sizeof(wchar_t))
+    return std::wstring();
+  std::wstring buf(size / sizeof(wchar_t), L'\0');
+  if (RegGetValue(HKEY_CURRENT_USER, key, kWeaselBypassAppsValue, RRF_RT_REG_SZ,
+                  nullptr, &buf[0], &size) != ERROR_SUCCESS)
+    return std::wstring();
+  buf.resize(wcsnlen(buf.c_str(), buf.size()));
+  return buf;
+}
+
+inline void WriteWeaselBypassApps(const std::wstring& apps) {
+  HKEY hKey = nullptr;
+  if (RegCreateKeyEx(HKEY_CURRENT_USER, L"Software\\Rime\\Weasel", 0, nullptr,
+                     0, KEY_SET_VALUE, nullptr, &hKey, nullptr) != ERROR_SUCCESS)
+    return;
+  if (apps.empty())
+    RegDeleteValue(hKey, kWeaselBypassAppsValue);
+  else
+    RegSetValueEx(hKey, kWeaselBypassAppsValue, 0, REG_SZ,
+                  reinterpret_cast<const BYTE*>(apps.c_str()),
+                  static_cast<DWORD>((apps.size() + 1) * sizeof(wchar_t)));
+  RegCloseKey(hKey);
+}
+
+inline bool IsCurrentProcessWeaselBypassed() {
+  std::wstring list = ReadWeaselBypassApps();
+  if (list.empty())
+    return false;
+  wchar_t path[MAX_PATH] = {0};
+  if (!GetModuleFileNameW(NULL, path, MAX_PATH))
+    return false;
+  const wchar_t* name = wcsrchr(path, L'\\');
+  name = name ? name + 1 : path;
+  size_t pos = 0;
+  const wchar_t* seps = L";, \t\r\n";
+  while (pos < list.size()) {
+    size_t start = list.find_first_not_of(seps, pos);
+    if (start == std::wstring::npos)
+      break;
+    size_t end = list.find_first_of(seps, start);
+    if (end == std::wstring::npos)
+      end = list.size();
+    if (_wcsicmp(list.substr(start, end - start).c_str(), name) == 0)
+      return true;
+    pos = end;
+  }
+  return false;
+}
+
 inline bool IsWeaselLogEnabled() {
   return GetWeaselLogLevel() > 0;
 }

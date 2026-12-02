@@ -21,6 +21,8 @@
 
 void DllAddRef();
 void DllRelease();
+// installs the crash-dump unhandled-exception filter (once per process)
+void InstallWeaselCrashHandler();
 
 extern HINSTANCE g_hInst;
 

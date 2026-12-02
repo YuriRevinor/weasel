@@ -97,6 +97,13 @@ STDMETHODIMP WeaselTSF::Activate(ITfThreadMgr* pThreadMgr,
 }
 
 STDMETHODIMP WeaselTSF::Deactivate() {
+  if (_bypassed) {
+    // nothing was set up in ActivateEx
+    _bypassed = false;
+    _pThreadMgr = NULL;
+    _tfClientId = TF_CLIENTID_NULL;
+    return S_OK;
+  }
   m_client.EndSession();
 
   _InitTextEditSink(com_ptr<ITfDocumentMgr>());
@@ -131,6 +138,18 @@ STDMETHODIMP WeaselTSF::ActivateEx(ITfThreadMgr* pThreadMgr,
 
   _pThreadMgr = pThreadMgr;
   _tfClientId = tfClientId;
+
+  // Apps like games that poll raw keyboard state misbehave as soon as a TSF
+  // key sink is installed, even with ascii_mode on (keys still round-trip
+  // through Rime, Shift toggles modes, Caps Lock gets re-injected...).
+  // For those, activate successfully but install nothing: no key sink, no
+  // language bar, no server session, so the process behaves as if Weasel
+  // were not there.
+  _bypassed = IsCurrentProcessWeaselBypassed();
+  if (_bypassed)
+    return S_OK;
+
+  InstallWeaselCrashHandler();
 
   if (!_InitThreadMgrEventSink())
     goto ExitError;

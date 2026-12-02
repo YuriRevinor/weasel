@@ -57,11 +57,21 @@ LONG WINAPI _UnhandledExceptionFilter(EXCEPTION_POINTERS* pExceptionPointers) {
   return EXCEPTION_EXECUTE_HANDLER;
 }
 
+void InstallWeaselCrashHandler() {
+  static bool installed = false;
+  if (installed)
+    return;
+  installed = true;
+  SetUnhandledExceptionFilter(_UnhandledExceptionFilter);
+}
+
 BOOL WINAPI DllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID pvReserved) {
   switch (dwReason) {
     case DLL_PROCESS_ATTACH:
       g_hInst = hInstance;
-      SetUnhandledExceptionFilter(_UnhandledExceptionFilter);
+      // The crash-dump filter is installed from ActivateEx instead, so
+      // that processes in BypassApps keep their own unhandled-exception
+      // handler (games ship their own crash reporters).
       if (!InitializeCriticalSectionAndSpinCount(&g_cs, 0))
         return FALSE;
       break;

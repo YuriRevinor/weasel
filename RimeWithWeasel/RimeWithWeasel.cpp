@@ -1497,6 +1497,22 @@ static void _LoadAppOptions(RimeConfig* config,
               }
             });
       });
+  // `bypass_ime` is handled by the TSF side (via the registry), not by Rime
+  std::wstring bypass_apps;
+  for (auto& pair : app_options) {
+    auto it = pair.second.find("bypass_ime");
+    if (it == pair.second.end())
+      continue;
+    if (it->second) {
+      std::wstring name = u8tow(pair.first);
+      to_lower(name);
+      if (!bypass_apps.empty())
+        bypass_apps += L';';
+      bypass_apps += name;
+    }
+    pair.second.erase(it);
+  }
+  WriteWeaselBypassApps(bypass_apps);
 }
 
 void RimeWithWeaselHandler::_GetStatus(Status& stat,
