@@ -142,9 +142,10 @@ STDMETHODIMP WeaselTSF::ActivateEx(ITfThreadMgr* pThreadMgr,
   // Apps like games that poll raw keyboard state misbehave as soon as a TSF
   // key sink is installed, even with ascii_mode on (keys still round-trip
   // through Rime, Shift toggles modes, Caps Lock gets re-injected...).
-  // For those, activate successfully but install nothing: no key sink, no
-  // language bar, no server session, so the process behaves as if Weasel
-  // were not there.
+  // For those (HKLM\SOFTWARE\Rime\Weasel\BypassApps, see
+  // output/weasel-bypass.ps1), activate successfully but install nothing: no
+  // key sink, no language bar, no server session, so the process behaves as
+  // if Weasel were not there.
   _bypassed = IsCurrentProcessWeaselBypassed();
   if (_bypassed)
     return S_OK;

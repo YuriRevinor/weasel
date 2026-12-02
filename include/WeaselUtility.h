@@ -275,39 +275,36 @@ inline void LoadWeaselLogLevelFromRegistry() {
     SetWeaselLogLevel(0);
 }
 
-// Processes listed here (exe file names, case-insensitive, separated by
-// ';', ',' or whitespace) get no Weasel at all: the TSF text service stays
-// inert in them, so no key ever reaches Rime. Written by the server from
-// `app_options/<exe>/bypass_ime: true` in weasel.yaml on every deploy.
+// Processes listed here get no Weasel at all: the TSF text service stays
+// inert in them, so no key ever reaches Rime. The list is the REG_SZ value
+// HKEY_LOCAL_MACHINE\SOFTWARE\Rime\Weasel\BypassApps (64-bit view, also
+// read from 32-bit processes): exe file names, case-insensitive, separated
+// by ';', ',' or whitespace. Weasel only reads it; output/weasel-bypass.ps1
+// edits it. HKLM rather than HKCU: in processes started by Steam (Arma 3,
+// steamwebhelper) the same HKCU read came back ERROR_FILE_NOT_FOUND.
 constexpr const LPCWSTR kWeaselBypassAppsValue = L"BypassApps";
 
 inline std::wstring ReadWeaselBypassApps() {
-  constexpr const LPCWSTR key = L"Software\\Rime\\Weasel";
-  DWORD size = 0;
-  if (RegGetValue(HKEY_CURRENT_USER, key, kWeaselBypassAppsValue, RRF_RT_REG_SZ,
-                  nullptr, nullptr, &size) != ERROR_SUCCESS ||
-      size < sizeof(wchar_t))
-    return std::wstring();
-  std::wstring buf(size / sizeof(wchar_t), L'\0');
-  if (RegGetValue(HKEY_CURRENT_USER, key, kWeaselBypassAppsValue, RRF_RT_REG_SZ,
-                  nullptr, &buf[0], &size) != ERROR_SUCCESS)
-    return std::wstring();
-  buf.resize(wcsnlen(buf.c_str(), buf.size()));
-  return buf;
-}
-
-inline void WriteWeaselBypassApps(const std::wstring& apps) {
   HKEY hKey = nullptr;
-  if (RegCreateKeyEx(HKEY_CURRENT_USER, L"Software\\Rime\\Weasel", 0, nullptr,
-                     0, KEY_SET_VALUE, nullptr, &hKey, nullptr) != ERROR_SUCCESS)
-    return;
-  if (apps.empty())
-    RegDeleteValue(hKey, kWeaselBypassAppsValue);
-  else
-    RegSetValueEx(hKey, kWeaselBypassAppsValue, 0, REG_SZ,
-                  reinterpret_cast<const BYTE*>(apps.c_str()),
-                  static_cast<DWORD>((apps.size() + 1) * sizeof(wchar_t)));
+  // the 64-bit view, so 32-bit processes are not sent to WOW6432Node
+  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Rime\\Weasel", 0,
+                    KEY_QUERY_VALUE | KEY_WOW64_64KEY,
+                    &hKey) != ERROR_SUCCESS)
+    return std::wstring();
+  std::wstring buf;
+  DWORD size = 0;
+  if (RegGetValueW(hKey, nullptr, kWeaselBypassAppsValue, RRF_RT_REG_SZ,
+                   nullptr, nullptr, &size) == ERROR_SUCCESS &&
+      size >= sizeof(wchar_t)) {
+    buf.assign(size / sizeof(wchar_t), L'\0');
+    if (RegGetValueW(hKey, nullptr, kWeaselBypassAppsValue, RRF_RT_REG_SZ,
+                     nullptr, &buf[0], &size) == ERROR_SUCCESS)
+      buf.resize(wcsnlen(buf.c_str(), buf.size()));
+    else
+      buf.clear();
+  }
   RegCloseKey(hKey);
+  return buf;
 }
 
 inline bool IsCurrentProcessWeaselBypassed() {

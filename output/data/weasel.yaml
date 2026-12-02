@@ -8,11 +8,6 @@ app_options:
     ascii_mode: true
   conhost.exe:
     ascii_mode: true
-  # bypass_ime: true turns Weasel off completely in that app (no key ever
-  # reaches Rime; stronger than ascii_mode). Takes effect after redeploy,
-  # for newly started processes. e.g.
-  # arma3_x64.exe:
-  #   bypass_ime: true
 
 show_notifications: true
 # how long a period notifications shows

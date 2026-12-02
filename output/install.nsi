@@ -281,6 +281,7 @@ program_files:
 
   File "WeaselSetup.exe"
   File "WeaselLanguageProfile.ps1"
+  File "weasel-bypass.ps1"
   ; shared data files
   SetOutPath $INSTDIR\data
   File "data\*.yaml"
